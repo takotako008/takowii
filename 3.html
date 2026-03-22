@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wii Disk Drive</title>
+    <style>
+        body {
+            margin: 0; padding: 0;
+            background: #f0f0f0;
+            font-family: "MS UI Gothic", "Arial", sans-serif;
+            overflow: hidden; height: 100vh;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+
+        /* 背景のグラデーション */
+        .bg-gradient {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle at 50% 50%, #ffffff 0%, #dcdcdc 100%);
+            z-index: -1;
+        }
+
+        /* 画像コンテナ (ディスクの代わりにエクスプローラー画像を浮かせる) */
+        .disk-container {
+            display: flex; align-items: center; justify-content: center;
+            margin-bottom: 60px;
+            position: relative;
+        }
+
+        .disk-img {
+            width: 450px; /* 画像サイズを調整 */
+            filter: drop-shadow(0 10px 15px rgba(0,0,0,0.2));
+            animation: float 4s infinite ease-in-out;
+            border-radius: 10px; /* 画像の角を少し丸くする */
+        }
+
+        /* 浮遊アニメーション */
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-15px); }
+        }
+
+        /* テキスト表示 */
+        .instruction-text {
+            font-size: 32px; color: #444; font-weight: bold;
+            margin-bottom: 40px; text-shadow: 1px 1px 2px rgba(255,255,255,0.8);
+        }
+
+        /* ファイル選択ボタンのカスタマイズ */
+        .file-select-btn {
+            width: 320px; height: 75px;
+            background: linear-gradient(to bottom, #fff 0%, #e0e0e0 50%, #bdbdbd 100%);
+            border: 4px solid #fff; border-radius: 40px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 26px; font-weight: bold; color: #444;
+            cursor: pointer; transition: 0.2s;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+            position: relative; overflow: hidden;
+        }
+
+        .file-select-btn:hover {
+            transform: scale(1.05);
+            border-color: #00adef;
+            box-shadow: 0 0 20px rgba(0, 173, 239, 0.5);
+        }
+
+        /* 隠しインプット */
+        #file-input { display: none; }
+
+        /* ステータス表示 */
+        #status {
+            margin-top: 25px; font-size: 20px; color: #00adef; font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+<div class="bg-gradient"></div>
+
+<div class="disk-container">
+    <img src="https://github.com/takotako008/up-you/blob/main/image-removebg-preview%20(16).png?raw=true" class="disk-img" alt="Explorer Image">
+</div>
+
+<div class="instruction-text">HTMLファイルを挿入してください。</div>
+
+<label for="file-input" class="file-select-btn">
+    ファイルを選ぶ
+</label>
+<input type="file" id="file-input" accept=".html">
+
+<div id="status"></div>
+
+<script>
+    const SE_CLICK = "https://raw.githubusercontent.com/takotako008/up-you/refs/heads/main/sentaku.wav";
+    const fileInput = document.getElementById('file-input');
+    const status = document.getElementById('status');
+
+    function playSE() {
+        const audio = new Audio(SE_CLICK);
+        audio.volume = 0.5;
+        audio.play();
+    }
+
+    fileInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (file) {
+            playSE();
+            status.textContent = `ディスク「${file.name}」を読み込んでいます...`;
+            
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                setTimeout(() => {
+                    // 読み込んだHTMLのデータURLに遷移（ディスク起動）
+                    window.location.href = event.target.result;
+                }, 1500);
+            };
+            reader.readAsDataURL(file);
+        }
+    });
+</script>
+</body>
+</html>

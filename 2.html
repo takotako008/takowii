@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wii本体設定 - Standalone Edition</title>
+    <style>
+        :root {
+            --aero-blue: #00adef;
+            --aero-glow: rgba(0, 173, 239, 0.5);
+        }
+
+        body {
+            margin: 0; padding: 0;
+            background: black;
+            font-family: "MS UI Gothic", "Arial", sans-serif;
+            overflow: hidden; height: 100vh; color: #333;
+            display: flex; flex-direction: column; align-items: center;
+        }
+
+        /* 背景デザイン */
+        .background-layer {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: repeating-linear-gradient(0deg, #111 0px, #111 2px, #000 2px, #000 4px);
+            z-index: -1;
+        }
+        .background-layer::after {
+            content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle at 50% 50%, rgba(50, 50, 50, 0.5) 0%, transparent 80%);
+        }
+
+        /* ヘッダー */
+        .header {
+            width: 100%; height: 60px; background: #fff;
+            display: flex; align-items: center; padding-left: 140px;
+            clip-path: polygon(0 0, 100% 0, 100% 85%, 650px 85%, 630px 100%, 0 100%);
+            box-shadow: 0 5px 15px rgba(255,255,255,0.2);
+            margin-bottom: 80px;
+        }
+        .header-title { font-size: 28px; font-weight: bold; color: #444; }
+
+        /* 設定項目 */
+        .settings-container {
+            display: flex; flex-direction: column; gap: 20px;
+            width: 600px; position: relative;
+        }
+
+        .setting-item {
+            position: relative; height: 85px;
+            background: linear-gradient(to bottom, #fff 0%, #e0e0e0 50%, #bdbdbd 100%);
+            border: 4px solid #fff; border-radius: 45px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 28px; font-weight: bold; color: #444;
+            cursor: pointer; transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            box-shadow: 0 6px 15px rgba(0,0,0,0.5);
+        }
+
+        .setting-item.selected {
+            background: linear-gradient(to bottom, #d1c4e9 0%, #9575cd 100%);
+            border-color: var(--aero-blue);
+            color: #222;
+            box-shadow: 0 0 30px var(--aero-glow), inset 0 0 15px rgba(255,255,255,0.8);
+            transform: scale(1.03);
+        }
+
+        /* モーダル */
+        #detail-modal {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8); backdrop-filter: blur(10px);
+            z-index: 1000; align-items: center; justify-content: center;
+        }
+        .modal-content {
+            width: 700px; min-height: 400px; background: #fff; border-radius: 65px;
+            display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+            padding: 50px; border: 6px solid var(--aero-blue); box-sizing: border-box;
+        }
+
+        .action-btn {
+            width: 240px; height: 65px; border-radius: 35px;
+            background: #fff; border: 4px solid var(--aero-blue);
+            font-size: 22px; font-weight: bold; color: #444; cursor: pointer;
+            transition: 0.2s; display: flex; align-items: center; justify-content: center;
+        }
+        .action-btn:hover { background: #e3f2fd; transform: scale(1.05); }
+
+        .confirm-btn-red {
+            background: #ff5252; color: white; border: none; padding: 10px 25px;
+            border-radius: 30px; cursor: pointer; font-weight: bold; font-size: 18px;
+            box-shadow: 0 4px 0 #c62828;
+        }
+
+        .prog-bg { width: 80%; height: 24px; background: #e0e0e0; border-radius: 12px; overflow: hidden; margin: 25px 0; }
+        #prog-bar { width: 0%; height: 100%; background: var(--aero-blue); transition: 0.3s linear; }
+
+        .del-list { width: 100%; max-height: 200px; overflow-y: auto; margin: 15px 0; border: 1px solid #eee; border-radius: 20px; }
+        .del-item {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 15px 25px; border-bottom: 1px solid #f0f0f0; font-size: 20px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="background-layer"></div>
+
+<div class="header">
+    <div class="header-title">Wii本体設定</div>
+</div>
+
+<div class="settings-container">
+    <div class="setting-item" onclick="openDeleteManager()">データ管理（アプリ削除）</div>
+    <div class="setting-item" onclick="openUpdateSystem()">Wii本体更新</div>
+    <div class="setting-item" onclick="openResetConfirm()">Wii本体の初期化</div>
+</div>
+
+<div id="detail-modal">
+    <div class="modal-content">
+        <h2 id="modal-title" style="font-size: 36px; color: var(--aero-blue); margin: 0;"></h2>
+        <div id="modal-body" style="font-size: 24px; text-align: center; line-height: 1.6; width: 100%; flex-grow: 1; display: flex; flex-direction: column; justify-content: center; align-items: center;"></div>
+        <div id="modal-footer" style="display: flex; gap: 20px;">
+            <button class="action-btn" id="modal-close-btn" onclick="closeModal()">とじる</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const SE_HOVER = "https://raw.githubusercontent.com/takotako008/up-you/refs/heads/main/sawaru.wav";
+    const SE_CLICK = "https://raw.githubusercontent.com/takotako008/up-you/refs/heads/main/sentaku.wav";
+    let audioCtx, buffers = {};
+
+    async function initAudio() {
+        if (audioCtx) return;
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const load = async (url) => {
+            const res = await fetch(url);
+            const data = await res.arrayBuffer();
+            return await audioCtx.decodeAudioData(data);
+        };
+        buffers.hover = await load(SE_HOVER);
+        buffers.click = await load(SE_CLICK);
+    }
+
+    function playSE(type) {
+        if (!buffers[type] || !audioCtx) return;
+        const source = audioCtx.createBufferSource();
+        source.buffer = buffers[type];
+        const gain = audioCtx.createGain();
+        gain.gain.value = 0.4;
+        source.connect(gain).connect(audioCtx.destination);
+        source.start(0);
+    }
+
+    function showModal(title, bodyHtml, footerHtml = null) {
+        document.getElementById('modal-title').textContent = title;
+        document.getElementById('modal-body').innerHTML = bodyHtml;
+        const footer = document.getElementById('modal-footer');
+        footer.innerHTML = footerHtml || `<button class="action-btn" onclick="closeModal()">とじる</button>`;
+        document.getElementById('detail-modal').style.display = 'flex';
+    }
+
+    function closeModal() {
+        playSE('click');
+        document.getElementById('detail-modal').style.display = 'none';
+    }
+
+    // --- 1. データ管理 ---
+    function openDeleteManager() {
+        playSE('click');
+        const apps = JSON.parse(localStorage.getItem('wii_installed_apps') || '[]');
+        let html = '<p>削除するチャンネルを選んでください。</p><div class="del-list">';
+        if (apps.length === 0) {
+            html += '<p style="color:#888; padding: 20px;">チャンネルがありません。</p>';
+        } else {
+            apps.forEach((app, i) => {
+                html += `<div class="del-item"><span>${app.name}</span><button class="confirm-btn-red" onclick="askDelete(${i})">消去</button></div>`;
+            });
+        }
+        html += '</div>';
+        showModal("データ管理", html);
+    }
+
+    window.askDelete = (i) => {
+        playSE('click');
+        const apps = JSON.parse(localStorage.getItem('wii_installed_apps') || '[]');
+        showModal("消去の確認", `<p>${apps[i].name} を消去しますか？</p>`, `
+            <button class="confirm-btn-red" onclick="executeDelete(${i})">はい</button>
+            <button class="action-btn" style="border-color:#ccc;" onclick="openDeleteManager()">いいえ</button>
+        `);
+    }
+
+    window.executeDelete = (i) => {
+        const apps = JSON.parse(localStorage.getItem('wii_installed_apps') || '[]');
+        apps.splice(i, 1);
+        localStorage.setItem('wii_installed_apps', JSON.stringify(apps));
+        playSE('click');
+        showModal("完了", "<p>消去が完了しました。</p>");
+    };
+
+    // --- 2. 本体更新 ---
+    function openUpdateSystem() {
+        playSE('click');
+        showModal("Wii本体更新", `
+            <p id="up-msg">最新のシステムファイルを確認しています...</p>
+            <div class="prog-bg"><div id="prog-bar"></div></div>
+        `, ' '); 
+
+        let p = 0;
+        const bar = document.getElementById('prog-bar');
+        const msg = document.getElementById('up-msg');
+        const itv = setInterval(() => {
+            p += Math.random() * 20;
+            if (p >= 100) {
+                p = 100; clearInterval(itv);
+                msg.textContent = "本体は最新の状態です。";
+                document.getElementById('modal-footer').innerHTML = `<button class="action-btn" onclick="closeModal()">とじる</button>`;
+            }
+            bar.style.width = p + "%";
+        }, 400);
+    }
+
+    // --- 3. 初期化 ---
+    function openResetConfirm() {
+        playSE('click');
+        showModal("本体の初期化", `<p>すべての設定とチャンネルを消去し、<br>工場出荷時の状態に戻しますか？</p>`, `
+            <button class="confirm-btn-red" onclick="executeReset()">初期化する</button>
+            <button class="action-btn" style="border-color:#ccc;" onclick="closeModal()">やめる</button>
+        `);
+    }
+
+    window.executeReset = () => {
+        playSE('click');
+        localStorage.clear();
+        showModal("初期化完了", "<p>すべてのデータを消去しました。</p>");
+    };
+
+    // ホバーエフェクト
+    document.addEventListener('mouseover', (e) => {
+        if (e.target.classList.contains('setting-item')) {
+            document.querySelectorAll('.setting-item').forEach(el => el.classList.remove('selected'));
+            e.target.classList.add('selected');
+            playSE('hover');
+        }
+    });
+
+    window.addEventListener('click', initAudio, { once: true });
+</script>
+</body>
+</html>

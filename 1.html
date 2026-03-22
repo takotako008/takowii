@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>Wii Shopping Channel - Search & Back</title>
+    <style>
+        :root {
+            --wii-blue: #00adef;
+            --wii-light-blue: #b8e2f2;
+            --wii-text: #555;
+        }
+
+        body {
+            margin: 0; padding: 0;
+            background: #fff;
+            font-family: "MS UI Gothic", "Arial", sans-serif;
+            color: var(--wii-text);
+            overflow: hidden;
+            display: flex; flex-direction: column;
+            height: 100vh;
+        }
+
+        header {
+            height: 90px; display: flex; align-items: center;
+            padding: 0 40px; border-bottom: 2px dotted #ccc;
+            background: linear-gradient(to bottom, #fff, #f9f9f9);
+        }
+
+        .logo-area { flex: 1; font-size: 24px; font-weight: bold; color: var(--wii-blue); cursor: pointer; }
+
+        .search-container { position: relative; display: flex; flex-direction: column; align-items: flex-end; }
+        .search-input {
+            width: 320px; padding: 10px 20px; border: 2px solid var(--wii-blue);
+            border-radius: 25px; outline: none; font-size: 16px; background: #f0faff;
+        }
+        .search-status { font-size: 11px; color: #999; margin-top: 4px; height: 12px; padding-right: 15px; }
+
+        .section-title {
+            padding: 20px 50px 0; font-size: 22px; font-weight: bold;
+            display: flex; align-items: center;
+        }
+        .section-title::before {
+            content: ""; display: inline-block; width: 8px; height: 25px;
+            background: #ff8c00; margin-right: 15px;
+        }
+
+        main {
+            flex: 1; padding: 20px 50px; overflow-y: auto;
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+            gap: 20px; align-content: start;
+        }
+
+        .game-card {
+            background: #fff; border: 1px solid #eee; border-radius: 10px;
+            padding: 10px; text-align: center; cursor: pointer;
+            transition: 0.1s; box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+        .game-card:hover { border-color: var(--wii-blue); background: #f0faff; transform: translateY(-3px); }
+        .game-card img { width: 100%; height: 90px; object-fit: contain; margin-bottom: 8px; border-radius: 5px; }
+        .game-title { font-size: 12px; font-weight: bold; height: 3em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+        footer {
+            height: 100px; border-top: 1px solid #eee;
+            display: flex; justify-content: center; align-items: center; background: #f4f4f4;
+        }
+
+        /* 最初は非表示 */
+        #back-to-recommend {
+            display: none; 
+            width: 200px; height: 50px; border-radius: 25px;
+            border: 3px solid var(--wii-light-blue); background: #fff;
+            color: var(--wii-text); font-weight: bold; cursor: pointer; font-size: 18px;
+            box-shadow: 0 3px 0 #ccc;
+        }
+        #back-to-recommend:active { transform: translateY(2px); box-shadow: none; }
+
+        #dl-overlay {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: white; z-index: 1000; flex-direction: column;
+            justify-content: center; align-items: center; text-align: center;
+        }
+        .spinner {
+            width: 60px; height: 60px; border: 6px solid #eefaff;
+            border-top: 6px solid var(--wii-blue); border-radius: 50%;
+            animation: spin 1s linear infinite; margin-bottom: 20px;
+        }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+<audio id="shop-main-bgm" loop src="https://lambda.vgmtreasurechest.com/soundtracks/wii-original-system-soundtrack-wii-gamerip-2006/pqkeqpec/1-07.%20Wii%20Shop%20Channel.mp3"></audio>
+
+<header>
+    <div class="logo-area" onclick="backToMenu()">Wii ショッピングチャンネル</div>
+    <div class="search-container">
+        <input type="text" id="search-box" class="search-input" placeholder="日本語で検索">
+        <div id="search-status" class="search-status"></div>
+    </div>
+</header>
+
+<div class="section-title" id="shelf-label">おすすめのソフト</div>
+
+<main id="game-list"></main>
+
+<footer>
+    <button id="back-to-recommend" onclick="resetSearch()">もどる</button>
+</footer>
+
+<div id="dl-overlay">
+    <div style="font-size:28px; border-bottom:1px dotted #ccc; width:80%; padding-bottom:15px; margin-bottom:40px;">ソフトの受信</div>
+    <div class="dl-text">受信しています。SDカードをぬかないでください。</div>
+    <div id="dl-target" style="font-size: 24px; color: var(--wii-blue); margin: 10px 0 30px;">---</div>
+    <div class="spinner"></div>
+    <button id="ok-btn" class="wii-btn" style="width:200px; height:50px; border-radius:25px; border:3px solid var(--wii-light-blue); background:#fff; font-weight:bold; display:none;" onclick="closeDL()">OK</button>
+</div>
+
+<script>
+    const API_URL = "https://gamemonetize.com/feed.php?format=0";
+    let allGames = [];
+    const bgm = document.getElementById('shop-main-bgm');
+    const backBtn = document.getElementById('back-to-recommend');
+    const searchInput = document.getElementById('search-box');
+    const shelfLabel = document.getElementById('shelf-label');
+    let searchTimer;
+
+    const quickDict = {
+        "車": "car", "レース": "race", "野球": "baseball", "サッカー": "soccer",
+        "料理": "cook", "パズル": "puzzle", "テニス": "tennis", "格闘": "fight",
+        "ゾンビ": "zombie", "冒険": "adventure", "アクション": "action", "忍者": "ninja"
+    };
+
+    async function initShop() {
+        bgm.play().catch(() => {
+            window.addEventListener('click', () => bgm.play(), { once: true });
+        });
+        try {
+            const response = await fetch(API_URL);
+            allGames = await response.json();
+            renderGames(allGames.slice(0, 24));
+        } catch (e) { console.error("データ取得失敗:", e); }
+    }
+
+    function renderGames(games) {
+        const list = document.getElementById('game-list');
+        list.innerHTML = '';
+        if (games.length === 0) {
+            list.innerHTML = '<div style="grid-column: 1/-1; text-align: center; padding-top: 50px; color: #999;">見つかりませんでした</div>';
+            return;
+        }
+        games.forEach(game => {
+            const card = document.createElement('div');
+            card.className = 'game-card';
+            card.innerHTML = `<img src="${game.thumb}"><div class="game-title">${game.title}</div>`;
+            card.onclick = () => startDownload(game);
+            list.appendChild(card);
+        });
+    }
+
+    // 検索リセット機能
+    function resetSearch() {
+        searchInput.value = "";
+        backBtn.style.display = "none"; // ボタンを隠す
+        document.getElementById('search-status').innerText = "";
+        shelfLabel.innerText = "おすすめのソフト";
+        renderGames(allGames.slice(0, 24));
+    }
+
+    searchInput.addEventListener('input', (e) => {
+        const keyword = e.target.value.trim();
+        const statusEl = document.getElementById('search-status');
+        clearTimeout(searchTimer);
+
+        if (!keyword) {
+            resetSearch();
+            return;
+        }
+
+        // 検索中ならボタンを表示
+        backBtn.style.display = "block";
+
+        searchTimer = setTimeout(async () => {
+            statusEl.innerText = "検索中...";
+            let translated = "";
+
+            if (quickDict[keyword]) {
+                translated = quickDict[keyword];
+            } else if (/[ぁ-んァ-ヶー一-龠]/.test(keyword)) {
+                try {
+                    const res = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(keyword)}&langpair=ja|en`);
+                    const data = await res.json();
+                    translated = data.responseData.translatedText.toLowerCase();
+                } catch (err) { translated = keyword; }
+            } else {
+                translated = keyword;
+            }
+
+            statusEl.innerText = `キーワード: ${translated}`;
+            shelfLabel.innerText = `「${keyword}」の検索結果`;
+
+            const filtered = allGames.filter(g => {
+                const title = g.title.toLowerCase();
+                const category = g.category.toLowerCase();
+                const target = translated.toLowerCase();
+                return title.includes(target) || category.includes(target) || title.includes(keyword.toLowerCase());
+            });
+
+            renderGames(filtered.slice(0, 50));
+        }, 400);
+    });
+
+    function startDownload(game) {
+        const overlay = document.getElementById('dl-overlay');
+        document.getElementById('dl-target').innerText = game.title;
+        overlay.style.display = 'flex';
+        setTimeout(() => {
+            document.querySelector('.dl-text').innerText = "受信が完了しました。";
+            document.getElementById('ok-btn').style.display = 'block';
+            saveToSystem(game);
+        }, 2000);
+    }
+
+    function saveToSystem(game) {
+        let installed = JSON.parse(localStorage.getItem('wii_installed_apps') || '[]');
+        if (!installed.find(i => i.url === game.url)) {
+            installed.push({ name: game.title, url: game.url, thumb: game.thumb });
+            localStorage.setItem('wii_installed_apps', JSON.stringify(installed));
+        }
+    }
+
+    function closeDL() {
+        document.getElementById('dl-overlay').style.display = 'none';
+        document.querySelector('.dl-text').innerText = "受信しています。SDカードをぬかないでください。";
+        document.getElementById('ok-btn').style.display = 'none';
+    }
+
+    function backToMenu() {
+        if (window.parent && window.parent.exitApp) window.parent.exitApp();
+        else window.history.back();
+    }
+
+    initShop();
+</script>
+</body>
+</html>
